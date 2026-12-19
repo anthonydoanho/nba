@@ -1,5 +1,5 @@
 import argparse
-import json
+import yaml
 import lightgbm as lgb
 import matplotlib.pyplot as plt
 import numpy as np
@@ -21,25 +21,30 @@ from nba_api.stats.endpoints import draftcombineplayeranthro
 from nba_api.stats.endpoints import leagueleaders
 
 class NBAPrep:
-	def __init__(self, jsonFile):
-		with open(jsonFile, "r") as f:
-			inputs = json.load(f)
+	def __init__(self, configFile):
+		with open(configFile, "r") as f:
+			inputs = yaml.safe_load(f)
 
-		self.dfPlayers = inputs['dfPlayers']
-		self.draft = inputs['draftYear']
-		self.dropCols = inputs['dropCols']
-		self.evalSplit = inputs['evalSplit']
-		self.joinCols = inputs['joinCols']
-		self.manualPlayerID = inputs['manualPlayerID']
-		self.measurementCols = inputs['measurementCols']
-		self.measurementColsFix = inputs['measurementColsFix']
-		self.nonStationaryShootingCols = inputs['nonStationaryShootingCols']
-		self.spotShootingCols = inputs['spotShootingCols']
-		self.target = inputs['target']
-		self.trainSplit = inputs['trainSplit']
-		self.testSplit = inputs['testSplit']
-		self.xgbParams = inputs['xgbParamsGridSearch'] 
-		self.years = inputs['seasons']
+		nbaPrep = inputs['nbaPrep']
+		mlPrep = inputs['mlPrep']
+
+		self.config = nbaPrep['config']
+		self.dfPlayers = nbaPrep['dfPlayers']
+		self.draft = nbaPrep['draftYear']
+		self.dropCols = nbaPrep['dropCols']
+		self.evalSplit = mlPrep['evalSplit']
+		self.joinCols = nbaPrep['joinCols']
+		self.manualPlayerID = nbaPrep['manualPlayerID']
+		self.measurementCols = nbaPrep['measurementCols']
+		self.measurementColsFix = nbaPrep['measurementColsFix']
+		self.nonStationaryShootingCols = nbaPrep['nonStationaryShootingCols']
+		self.pooledSpots = nbaPrep['pooledSpots']
+		self.spotShootingCols = nbaPrep['spotShootingCols']
+		self.target = nbaPrep['target']
+		self.trainSplit = mlPrep['trainSplit']
+		self.testSplit = mlPrep['testSplit']
+		self.xgbParams = mlPrep['xgbParamsGridSearch']
+		self.years = nbaPrep['seasons']
 	
 	def players(self):
 		# pulls total nba minutes played in 4-6 years after being drafted
@@ -51,9 +56,9 @@ class NBAPrep:
 				time.sleep(0.6)
 				stats = leagueleaders.LeagueLeaders(
 					season = year,
-					season_type_all_star='Regular Season',
-					stat_category_abbreviation='MIN'
-					,per_mode48='PerGame'
+					season_type_all_star = self.config['season_type_all_star'],
+					stat_category_abbreviation = self.config['stat_category_abbreviation'],
+					per_mode48=self.config['per_Mode48']
 				).get_data_frames()[0]
 				players = pd.concat((players, stats)) 
 			players = players.groupby(by=['PLAYER_ID', 'PLAYER'], as_index=False).sum()
@@ -123,6 +128,22 @@ class NBAPrep:
 	def dropColumns(self, df, dropCols):
 		# drop cols are selected from previous feature importance analyses
 		df = df.drop(columns=dropCols, axis=1)
+
+		return df
+
+	def pooled_pct(self, df):
+		for pooled_spot, spots, in self.pooledSpots.items():
+			made = df[[f"{s}_MADE" for s in spots]].sum(axis=1, min_count=1)
+			att  = df[[f"{s}_ATTEMPT" for s in spots]].sum(axis=1, min_count=1)
+			df = df.loc[:, ~df.columns.str.startswith('temp_')]
+			df = df.loc[:, ~df.columns.str.startswith(tuple(spots))]
+			df[pooled_spot] = made / att
+		return df 
+
+	def editColumns(self, df):
+		# create WINGSPAN_LESS_HEIGHT if both source columns exist
+		if 'WINGSPAN' in df.columns and 'HEIGHT_W_SHOES' in df.columns:
+			df['WINGSPAN_LESS_HEIGHT'] = df['WINGSPAN'] - df['HEIGHT_W_SHOES']
 
 		return df
 

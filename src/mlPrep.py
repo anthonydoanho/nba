@@ -1,4 +1,3 @@
-import json
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import mplcursors
@@ -6,16 +5,17 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from sklearn.model_selection import train_test_split, GridSearchCV
+import yaml
 
 import pandasCleanup as pc
 
 class MLPrep:
-	def __init__(self, jsonFile):
-		with open(jsonFile, "r") as f:
-			inputs = json.load(f)
+	def __init__(self, configFile):
+		with open(configFile, "r") as f:
+			inputs = yaml.safe_load(f)
 
-		self.trainSplit = inputs['trainSplit']
-		self.testSplit = inputs['testSplit']
+		self.trainSplit = inputs['mlPrep']['trainSplit']
+		self.testSplit = inputs['mlPrep']['testSplit']
 
 	def splits(self, dfList, target, trainSplit, evalSplit, testSplit):
 		trainSplit = trainSplit / (trainSplit + evalSplit + testSplit)
@@ -46,6 +46,20 @@ class MLPrep:
 
 	def featureCorrelation(self, X):
 		corrMatrix = X.corr()
+		corrMatrix.to_csv('./inputs/corrMatrix.csv')
+
+		# X.corr() computes each pairwise correlation using only rows where both
+		# columns are non-null, so each cell can be based on a different number of
+		# players. Count the non-null players behind every pair.
+		notNull = X.notna().astype(int)
+		pairCounts = notNull.T.dot(notNull)
+		pairCounts = pairCounts.reindex(index=corrMatrix.index, columns=corrMatrix.columns)
+
+		print("\nNumber of players in each correlation pair:")
+		print(pairCounts)
+		print("\nPlayers per correlation pair (min / max): "
+			f"{pairCounts.values.min()} / {pairCounts.values.max()}")
+
 		labels = corrMatrix.columns.tolist()
 		n = len(labels)
 		
@@ -90,4 +104,3 @@ class MLPrep:
 		plt.tight_layout(pad=.25)
 
 		plt.show()
-		import pdb; pdb.set_trace()

@@ -3,6 +3,7 @@ matplotlib
 mplcursors
 nba_api
 pandas
+pyyaml
 scikit-learn
 seaborn
 xgboost
